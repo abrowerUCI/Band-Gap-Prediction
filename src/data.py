@@ -26,8 +26,8 @@ def split_and_scale(X, y, SEED):
         scaled X and y train, validation, and test data, fitted y_scaler
     """
 
-    X_tr, X_n, y_tr, y_n = train_test_split(X, y, train_size=0.7, random_state=SEED)
-    X_va, X_te, y_va, y_te = train_test_split(X_n, y_n, train_size=0.5, random_state=SEED)
+    X_tr, X_n, y_tr, y_n = train_test_split(X, y, train_size=0.7, random_state=SEED, stratify=y)
+    X_va, X_te, y_va, y_te = train_test_split(X_n, y_n, train_size=0.5, random_state=SEED, stratify=y)
 
     X_scaler = StandardScaler()
     X_tr = X_scaler.fit_transform(X_tr)
