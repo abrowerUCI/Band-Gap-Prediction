@@ -15,7 +15,7 @@ def _to_tensor(a):
 
 def train_model(model, X_train, y_train, X_val=None, y_val=None,
           epochs=200, batch_size=64, lr=1e-3, weight_decay=0.0,
-          patience=20, seed=0, verbose=True):
+          patience=30, seed=0, verbose=True):
     """Train a regression model with Adam + MSE loss.
 
     X/y can be numpy arrays, pandas objects, or tensors. Features should already be

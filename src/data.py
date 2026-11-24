@@ -14,9 +14,9 @@ def load_data(path="data/features_1or2_stable.pkl", y_feature="band_gap"):
     print(f"Loaded {X.shape[0]} samples with {X.shape[1]} features")
     return X, y, X_df
 
-def split_and_scale(X, y, SEED):
+def split_and_scale(X, y, SEED, n_bins=10):
     """
-    Splits and scales X and y data into training, validation, and test data.
+    Splits, stratifies scales X and y data into training, validation, and test data.
 
     Args:
         X: input data
@@ -25,9 +25,11 @@ def split_and_scale(X, y, SEED):
     Return:
         scaled X and y train, validation, and test data, fitted y_scaler
     """
+    bins = np.quantile(y, np.linspace(0, 1, n_bins + 1)[1:-1])
+    strata = np.digitize(y, bins)
 
-    X_tr, X_n, y_tr, y_n = train_test_split(X, y, train_size=0.7, random_state=SEED, stratify=y)
-    X_va, X_te, y_va, y_te = train_test_split(X_n, y_n, train_size=0.5, random_state=SEED, stratify=y)
+    X_tr, X_n, y_tr, y_n, s_tr, s_n = train_test_split(X, y, strata, train_size=0.7, random_state=SEED, stratify=strata)
+    X_va, X_te, y_va, y_te = train_test_split(X_n, y_n, train_size=0.5, random_state=SEED, stratify=s_n)
 
     X_scaler = StandardScaler()
     X_tr = X_scaler.fit_transform(X_tr)
