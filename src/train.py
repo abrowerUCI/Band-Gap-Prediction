@@ -59,7 +59,7 @@ def train_model(model, X_train, y_train, X_val=None, y_val=None,
                 best_val, best_state, epochs_no_improve = val_loss, copy.deepcopy(model.state_dict()), 0
             else:
                 epochs_no_improve += 1
-
+    '''
         if verbose and (epoch == 1 or epoch % 10 == 0):
             msg = f"Epoch {epoch:4d} | train MSE {train_loss:.4f}"
             if has_val:
@@ -70,7 +70,7 @@ def train_model(model, X_train, y_train, X_val=None, y_val=None,
             if verbose:
                 print(f"Early stopping at epoch {epoch} (best val MSE {best_val:.4f})")
             break
-
+    '''
     if best_state is not None:
         model.load_state_dict(best_state)
     return model, history
