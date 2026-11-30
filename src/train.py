@@ -14,7 +14,7 @@ def _to_tensor(a):
 
 
 def train_model(model, X_train, y_train, X_val=None, y_val=None,
-          epochs=200, batch_size=64, lr=1e-3, weight_decay=0.0,
+          epochs=200, batch_size=64, lr=1e-3, weight_decay=1e-2,
           patience=30, seed=0, verbose=True):
     """Train a regression model with Adam + MSE loss.
 
@@ -22,6 +22,9 @@ def train_model(model, X_train, y_train, X_val=None, y_val=None,
     scaled (e.g. StandardScaler fit on the training set only).
     If validation data is given, the weights with the lowest validation loss are
     restored at the end, and training stops after `patience` epochs without improvement.
+
+    Returns (model, history, best_epoch), where best_epoch is the 1-indexed epoch whose
+    weights are returned.
     """
     torch.manual_seed(seed)
 
@@ -35,7 +38,7 @@ def train_model(model, X_train, y_train, X_val=None, y_val=None,
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
     history = {"train_loss": [], "val_loss": []}
-    best_val, best_state, epochs_no_improve = float("inf"), None, 0
+    best_val, best_state, best_epoch, epochs_no_improve = float("inf"), None, 0, 0
 
     for epoch in range(1, epochs + 1):
         model.train()
@@ -56,25 +59,18 @@ def train_model(model, X_train, y_train, X_val=None, y_val=None,
             history["val_loss"].append(val_loss)
 
             if val_loss < best_val:
-                best_val, best_state, epochs_no_improve = val_loss, copy.deepcopy(model.state_dict()), 0
+                best_val, best_state, best_epoch, epochs_no_improve = val_loss, copy.deepcopy(model.state_dict()), epoch, 0
             else:
                 epochs_no_improve += 1
-    '''
-        if verbose and (epoch == 1 or epoch % 10 == 0):
-            msg = f"Epoch {epoch:4d} | train MSE {train_loss:.4f}"
-            if has_val:
-                msg += f" | val MSE {val_loss:.4f}"
-            print(msg)
 
         if has_val and epochs_no_improve >= patience:
-            if verbose:
-                print(f"Early stopping at epoch {epoch} (best val MSE {best_val:.4f})")
             break
-    '''
+        
     if best_state is not None:
         model.load_state_dict(best_state)
-    return model, history
-
+    else:
+        best_epoch = epoch  # no validation data: the returned model is from the last epoch
+    return model, history, best_epoch
 
 def predict(model, X):
     model.eval()
