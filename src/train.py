@@ -15,13 +15,15 @@ def _to_tensor(a):
 
 def train_model(model, X_train, y_train, X_val=None, y_val=None,
           epochs=200, batch_size=64, lr=1e-3, weight_decay=1e-2,
-          patience=30, seed=0, verbose=True):
+          patience=30, seed=0, verbose=True, lr_scheduler=False):
     """Train a regression model with Adam + MSE loss.
 
     X/y can be numpy arrays, pandas objects, or tensors. Features should already be
     scaled (e.g. StandardScaler fit on the training set only).
     If validation data is given, the weights with the lowest validation loss are
     restored at the end, and training stops after `patience` epochs without improvement.
+    With `lr_scheduler=True` (requires validation data), the learning rate is halved
+    whenever validation loss hasn't improved for 10 epochs.
 
     Returns (model, history, best_epoch), where best_epoch is the 1-indexed epoch whose
     weights are returned.
@@ -36,8 +38,11 @@ def train_model(model, X_train, y_train, X_val=None, y_val=None,
 
     loss_fn = nn.MSELoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
+    scheduler = None
+    if lr_scheduler and has_val:
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", factor=0.5, patience=10)
 
-    history = {"train_loss": [], "val_loss": []}
+    history = {"train_loss": [], "val_loss": [], "lr": []}
     best_val, best_state, best_epoch, epochs_no_improve = float("inf"), None, 0, 0
 
     for epoch in range(1, epochs + 1):
@@ -51,12 +56,15 @@ def train_model(model, X_train, y_train, X_val=None, y_val=None,
             running_loss += loss.item() * len(xb)
         train_loss = running_loss / len(train_loader.dataset)
         history["train_loss"].append(train_loss)
+        history["lr"].append(optimizer.param_groups[0]["lr"])
 
         if has_val:
             model.eval()
             with torch.no_grad():
                 val_loss = loss_fn(model(X_val_t), y_val_t).item()
             history["val_loss"].append(val_loss)
+            if scheduler is not None:
+                scheduler.step(val_loss)
 
             if val_loss < best_val:
                 best_val, best_state, best_epoch, epochs_no_improve = val_loss, copy.deepcopy(model.state_dict()), epoch, 0

@@ -1,0 +1,53 @@
+# Same packages and versions as the 290A course environment.
+#
+# Create:   conda env create -f environment.yml
+# Activate: conda activate band-gap-prediction
+
+name: band-gap-prediction
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10.21
+
+  # Core scientific stack
+  - numpy=2.2.6
+  - pandas=2.3.3
+  - matplotlib=3.10.9
+  - seaborn=0.13.2
+  - scipy=1.15.2
+  - scikit-learn=1.7.2
+  - xgboost=3.2.0
+
+  # Notebooks
+  - jupyterlab=4.6.3
+  - ipykernel=7.3.0
+
+  # Deep learning
+  - pytorch=2.13.0
+  - torchvision=0.28.0
+
+  # Weather project
+  - xarray=2025.6.1
+  - netcdf4=1.7.4
+  - dask=2026.8.0
+  - bottleneck=1.6.0
+
+  # Exoplanets project
+  - astropy=6.1.7
+  - lightkurve=2.6.0
+  - numba=0.67.0
+  - llvmlite=0.49.0
+
+  # Materials project
+  - pymatgen=2025.10.7
+  - matminer=0.9.3
+  - mp-api=0.45.13
+  - python-dotenv=1.2.3
+
+  # Version control tools
+  - git=2.56.0
+  - gh=2.101.0
+
+  - pip=26.2.1
+  - pip:
+      - wotan==1.10

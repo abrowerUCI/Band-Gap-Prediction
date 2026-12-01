@@ -55,7 +55,7 @@ def plot_metric_histogram(metric="r2", results_dir=RESULTS_DIR, save_path=None):
         fig.savefig(save_path, dpi=150, bbox_inches="tight")
     return fig
 
-def plot_error_comparison(history, title="Training vs validation error", ax=None,
+def plot_loss_curve(history, title="Training vs validation error", ax=None,
                           log_scale=False, save_path=None):
     """Plot train and validation loss per epoch from the `history` returned by `train_model`.
 
@@ -85,6 +85,50 @@ def plot_error_comparison(history, title="Training vs validation error", ax=None
         ax.set_yscale("log")
     ax.legend()
     ax.grid(alpha=0.3)
+
+    if save_path is not None:
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
+    return fig
+
+
+def plot_sweep(df, param, hue=None, save_path=None):
+    """Plot train and validation MSE (mean ± std over seeds) against a swept hyperparameter.
+
+    `df` is the output of `src.tune.run_sweep`, with one subplot per feature set. Values of
+    `param` are spaced evenly on the x-axis so log-spaced sweeps that include 0 stay readable.
+    `hue` draws one pair of lines per value of another column, e.g. "lr_scheduler".
+    """
+    feature_sets = [fs for fs in FEATURE_SETS if fs in set(df["feature_set"])]
+    values = sorted(df[param].unique())
+    x = list(range(len(values)))
+    hue_values = [None] if hue is None else sorted(df[hue].unique())
+    colors = plt.cm.tab10.colors
+
+    fig, axes = plt.subplots(1, len(feature_sets), figsize=(5 * len(feature_sets), 4),
+                             sharey=True, squeeze=False)
+    for ax, fs in zip(axes.ravel(), feature_sets):
+        sub = df[df["feature_set"] == fs]
+        for i, h in enumerate(hue_values):
+            part = sub if h is None else sub[sub[hue] == h]
+            stats = part.groupby(param)[["train_mse", "val_mse"]].agg(["mean", "std"]).reindex(values)
+            # Without hue, match the loss-curve colors (blue train, orange validation)
+            train_color, val_color = (colors[0], colors[1]) if h is None else (colors[i], colors[i])
+            suffix = "" if h is None else f" ({hue}={h})"
+            ax.errorbar(x, stats[("val_mse", "mean")], yerr=stats[("val_mse", "std")],
+                        color=val_color, marker="o", capsize=4, label=f"Validation{suffix}")
+            ax.errorbar(x, stats[("train_mse", "mean")], yerr=stats[("train_mse", "std")],
+                        color=train_color, marker="s", linestyle="--", capsize=4, alpha=0.7,
+                        label=f"Train{suffix}")
+        ax.set_xticks(x)
+        ax.set_xticklabels([f"{v:g}" for v in values])
+        ax.set_xlabel(param)
+        ax.set_title(fs)
+        ax.grid(alpha=0.3)
+    axes[0, 0].set_ylabel("MSE (eV²)")
+    axes[0, 0].legend(fontsize=8)
+
+    fig.suptitle(f"DeepNN train vs validation MSE by {param} (mean ± std over seeds)")
+    fig.tight_layout()
 
     if save_path is not None:
         fig.savefig(save_path, dpi=150, bbox_inches="tight")
