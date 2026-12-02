@@ -5,6 +5,9 @@ Linear regression,reduced,114,0.590,0.481
 Shallow neural network,baseline,141,0.410 ± 0.016,0.640 ± 0.014
 Shallow neural network,filtered,135,0.400 ± 0.014,0.648 ± 0.012
 Shallow neural network,reduced,114,0.410 ± 0.011,0.640 ± 0.010
+Deep neural network (untuned),baseline,141,0.317 ± 0.038,0.721 ± 0.033
+Deep neural network (untuned),filtered,135,0.285 ± 0.017,0.750 ± 0.015
+Deep neural network (untuned),reduced,114,0.314 ± 0.009,0.724 ± 0.008
 Deep neural network (tuned),baseline,141,0.234 ± 0.018,0.794 ± 0.016
 Deep neural network (tuned),filtered,135,0.228 ± 0.012,0.799 ± 0.010
 Deep neural network (tuned),reduced,114,0.265 ± 0.049,0.767 ± 0.043

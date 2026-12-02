@@ -20,13 +20,25 @@ SEED = 0
 SEEDS = [0, 1, 2, 3, 4]
 
 NN_MODELS = ["ShallowNN", "DeepNN"] # lin_reg has no epochs, so no loss history
-TUNED_WEIGHT_DECAY = 1e-5
 
 MODEL_NAMES = {
     "lin_reg": "Linear regression",
     "ShallowNN": "Shallow neural network",
-    "DeepNN": "Deep neural network (tuned)",
+    "DeepNN": "Deep neural network (untuned)",
+    "DeepNN_tuned": "Deep neural network (tuned)",
 }
+
+# The untuned deep network, also the "baseline" tuning experiment
+UNTUNED_DEEP = {"change": "baseline", "model": DeepNN, "hidden": (128, 64, 32), "weight_decay": 1e-2}
+
+# DeepNN variants tried on the baseline features; the one with the lowest mean validation MSE is used
+TUNING_EXPERIMENTS = [
+    UNTUNED_DEEP,
+    {"change": "dropout", "model": t_DeepNN, "hidden": (128, 64, 32), "weight_decay": 1e-2},
+    {"change": "w_d_1e-5", "model": DeepNN, "hidden": (128, 64, 32), "weight_decay": 1e-5},
+    {"change": "narrow_layers", "model": DeepNN, "hidden": (64, 32, 16), "weight_decay": 1e-2},
+    {"change": "dropout_w_d_1e-5", "model": t_DeepNN, "hidden": (128, 64, 32), "weight_decay": 1e-5},
+]
 
 
 def evaluate(model, X_eval, y_eval, y_scaler):
@@ -45,9 +57,86 @@ def evaluate(model, X_eval, y_eval, y_scaler):
     return mse, r2
 
 
-def run_models(seeds, X_tr, y_tr, X_va, y_va, X_eval, y_eval, y_scaler, deep_model, deep_weight_decay=1e-2):
+def train_deep(config, seed, X_tr, y_tr, X_va, y_va):
     """
-    Trains linear regression, ShallowNN, and `deep_model` (DeepNN or t_DeepNN) once per seed.
+    Builds and trains the deep network described by `config` (an entry of TUNING_EXPERIMENTS).
+
+    Return:
+        model, history, epoch (as returned by train_model), run_time (seconds)
+    """
+    torch.manual_seed(seed)
+    hidden = config["hidden"]
+    dnn = config["model"](
+        input_size=X_tr.shape[1],
+        hidden1_size=hidden[0],
+        hidden2_size=hidden[1],
+        hidden3_size=hidden[2],
+        output_size=1
+    )
+    start = time.perf_counter()
+    model, history, epoch = train_model(dnn, X_tr, y_tr, X_va, y_va, weight_decay=config["weight_decay"])
+    end = time.perf_counter()
+    return model, history, epoch, np.round(end - start, 2)
+
+
+def run_tuning(experiments, seeds, X_tr, y_tr, X_va, y_va, y_scaler):
+    """
+    Trains each deep network variant once per seed and scores it on the validation set.
+
+    Return:
+        runs (DataFrame): one row per variant and seed
+        summary (DataFrame): mean and std over seeds per variant, sorted by validation MSE (best first)
+        histories (dict): (change, seed) -> train/val loss history
+    """
+    rows = []
+    histories = {}
+    for exp in experiments:
+        for seed in seeds:
+            model, history, epoch, run_time = train_deep(exp, seed, X_tr, y_tr, X_va, y_va)
+            histories[(exp["change"], seed)] = history
+            mse, r2 = evaluate(model, X_va, y_va, y_scaler)
+            rows.append({"change": exp["change"], "seed": seed, "mse": mse, "r2": r2,
+                         "epoch": epoch, "run_time": run_time})
+        print(f"Tuning experiment {exp['change']} completed")
+
+    runs = pd.DataFrame(rows)
+    summary = (runs.groupby("change", sort=False)
+               .agg(mse_mean=("mse", "mean"), mse_std=("mse", "std"),
+                    r2_mean=("r2", "mean"), r2_std=("r2", "std"),
+                    epoch_mean=("epoch", "mean"))
+               .sort_values("mse_mean")
+               .reset_index())
+    return runs, summary, histories
+
+
+def make_results_table(metrics_by_feature_set):
+    """
+    Summarizes test metrics (dict: feature set -> output of run_models) as mean ± std over seeds.
+    """
+    summary = (pd.concat([m.assign(feature_set=name) for name, m in metrics_by_feature_set.items()])
+               .groupby(["model", "feature_set"], sort=False)
+               .agg(n_features=("n_features", "first"),
+                    mse_mean=("mse", "mean"), mse_std=("mse", "std"),
+                    r2_mean=("r2", "mean"), r2_std=("r2", "std"))
+               .reset_index())
+    results_table = pd.DataFrame({
+        "Model": summary["model"].map(MODEL_NAMES),
+        "Feature set": summary["feature_set"],
+        "Features": summary["n_features"],
+    })
+    for metric, column in [("mse", "Test MSE (eV²)"), ("r2", "Test R²")]:
+        results_table[column] = [
+            f"{mean:.3f}" if np.isclose(std, 0) else f"{mean:.3f} ± {std:.3f}"
+            for mean, std in zip(summary[f"{metric}_mean"], summary[f"{metric}_std"])
+        ]
+    return results_table.sort_values("Model", key=lambda m: m.map(list(MODEL_NAMES.values()).index),
+                                     kind="stable")
+
+
+def run_models(seeds, X_tr, y_tr, X_va, y_va, X_eval, y_eval, y_scaler, deep_configs):
+    """
+    Trains linear regression, ShallowNN, and each deep network in `deep_configs`
+    (dict: model name -> entry of TUNING_EXPERIMENTS) once per seed.
     The validation set is used for early stopping, and the models are scored on X_eval and y_eval.
 
     Return:
@@ -98,30 +187,21 @@ def run_models(seeds, X_tr, y_tr, X_va, y_va, X_eval, y_eval, y_scaler, deep_mod
             "run_time": np.round(end - start, 2)
         }
 
-        # Deep NN
-        torch.manual_seed(seed)
-        dnn = deep_model(
-            input_size=n_features,
-            hidden1_size=128,
-            hidden2_size=64,
-            hidden3_size=32,
-            output_size=1
-        )
-        start = time.perf_counter()
-        model, history, epoch = train_model(dnn, X_tr, y_tr, X_va, y_va, weight_decay=deep_weight_decay)
-        end = time.perf_counter()
-        histories[("DeepNN", seed)] = history
+        # Deep NNs
+        for name, config in deep_configs.items():
+            model, history, epoch, run_time = train_deep(config, seed, X_tr, y_tr, X_va, y_va)
+            histories[(name, seed)] = history
 
-        mse, r2 = evaluate(model, X_eval, y_eval, y_scaler)
-        metrics.loc[len(metrics)] = {
-            "model": "DeepNN",
-            "n_features": n_features,
-            "mse": mse,
-            "r2": r2,
-            "seed": seed,
-            "epoch": epoch,
-            "run_time": np.round(end - start, 2)
-        }
+            mse, r2 = evaluate(model, X_eval, y_eval, y_scaler)
+            metrics.loc[len(metrics)] = {
+                "model": name,
+                "n_features": n_features,
+                "mse": mse,
+                "r2": r2,
+                "seed": seed,
+                "epoch": epoch,
+                "run_time": run_time
+            }
         print(f"Seed: {seed} completed")
     return metrics, histories
 
@@ -187,7 +267,8 @@ def main():
     initial_histories = {}
     for name, (X_train, X_val, X_test) in FEATURE_SETS.items():
         print(f"Training initial models on {name} features ({X_train.shape[1]} features)")
-        metrics, histories = run_models(SEEDS, X_train, y_tr, X_val, y_va, X_val, y_va, y_scaler, DeepNN)
+        metrics, histories = run_models(SEEDS, X_train, y_tr, X_val, y_va, X_val, y_va, y_scaler,
+                                        {"DeepNN": UNTUNED_DEEP})
         metrics.to_csv(f"./results/initial/{name}_metrics.csv")
         initial_metrics[name] = metrics
         initial_histories[name] = histories
@@ -203,49 +284,18 @@ def main():
     fig.savefig("./plots/pre_loss_curves.png", dpi=150, bbox_inches="tight")
     print("initial loss curves plot saved")
 
-    # Tuning the DeepNN on the baseline features, which overfits
-    b_metrics = initial_metrics["baseline"]
-    tuning_history = {}  # (change, seed) -> train/val loss history
-    tuning_metrics = pd.DataFrame(columns=["change", "mse", "r2"])
-    tuning_metrics.loc[len(tuning_metrics)] = {
-        "change": "baseline",
-        "mse": b_metrics[b_metrics["model"] == "DeepNN"]["mse"].mean(),
-        "r2": b_metrics[b_metrics["model"] == "DeepNN"]["r2"].mean(),
-    }
+    # Tuning the DeepNN on the baseline features, which overfits, scored on the validation set
+    tuning_runs, tuning_summary, tuning_histories = run_tuning(TUNING_EXPERIMENTS, SEEDS, X_tr, y_tr,
+                                                               X_va, y_va, y_scaler)
+    tuning_runs.to_csv("./results/tuning_runs.csv", index=False)
+    tuning_summary.to_csv("./results/tuning_summary.csv", index=False)
+    print(tuning_summary.round(4).to_string(index=False))
 
-    TUNING_EXPERIMENTS = [
-        {"name": "Dropout", "change": "dropout", "model": t_DeepNN, "hidden": (128, 64, 32), "weight_decay": 1e-2},
-        {"name": "Weight_Decay_1e-5", "change": "w_d_1e-5", "model": DeepNN, "hidden": (128, 64, 32), "weight_decay": 1e-5},
-        {"name": "narrow", "change": "narrow_layers", "model": DeepNN, "hidden": (64, 32, 16), "weight_decay": 1e-2},
-        {"name": "Dropout_W_D_1e-5", "change": "dropout_w_d_1e-5", "model": t_DeepNN, "hidden": (128, 64, 32), "weight_decay": 1e-5},
-    ]
+    best_change = tuning_summary["change"].iloc[0]
+    tuned_deep = next(exp for exp in TUNING_EXPERIMENTS if exp["change"] == best_change)
+    print(f"Selected tuning: {best_change} (lowest mean validation MSE)")
 
-    for exp in TUNING_EXPERIMENTS:
-        name, change, model_class, hidden, weight_decay = exp.values()
-
-        torch.manual_seed(SEED)
-        dnn = model_class(
-            input_size=X_tr.shape[1],
-            hidden1_size=hidden[0],
-            hidden2_size=hidden[1],
-            hidden3_size=hidden[2],
-            output_size=1
-        )
-        model, history, epoch = train_model(dnn, X_tr, y_tr, X_va, y_va, weight_decay=weight_decay)
-        tuning_history[(name, SEED)] = history
-
-        mse, r2 = evaluate(model, X_va, y_va, y_scaler)
-        tuning_metrics.loc[len(tuning_metrics)] = {
-            "change": change,
-            "mse": mse,
-            "r2": r2,
-        }
-    print(tuning_metrics)
-
-    # Untuned DeepNN on the same feature set and seed, for reference
-    methods = {"Baseline (wd=1e-2)": initial_histories["baseline"][("DeepNN", SEED)]}
-    methods.update({name: hist for (name, s), hist in tuning_history.items() if s == SEED})
-
+    methods = {change: tuning_histories[(change, SEED)] for change in tuning_summary["change"]}
     n_cols = 2
     n_rows = math.ceil(len(methods) / n_cols)
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(12, 4 * n_rows), sharey=True, squeeze=False)
@@ -259,43 +309,26 @@ def main():
     fig.savefig("./plots/tuning_loss_curves.png", dpi=150, bbox_inches="tight")
     print("tuning loss curves plot saved")
 
-    # Tuned models, scored on the test set
-    tuned_metrics = []
+    # Final models, including the untuned and tuned deep networks, scored on the test set
+    final_metrics = {}
     for name, (X_train, X_val, X_test) in FEATURE_SETS.items():
-        print(f"Training tuned models on {name} features ({X_train.shape[1]} features)")
+        print(f"Training final models on {name} features ({X_train.shape[1]} features)")
         metrics, histories = run_models(SEEDS, X_train, y_tr, X_val, y_va, X_test, y_te, y_scaler,
-                                        t_DeepNN, deep_weight_decay=TUNED_WEIGHT_DECAY)
+                                        {"DeepNN": UNTUNED_DEEP, "DeepNN_tuned": tuned_deep})
         metrics.to_csv(f"./results/tuned/{name}_metrics.csv")
-        tuned_metrics.append(metrics.assign(feature_set=name))
-        print(f"Tuned models trained on {name} features ({X_train.shape[1]} features)")
+        final_metrics[name] = metrics
+        print(f"Final models trained on {name} features ({X_train.shape[1]} features)")
 
     # Results table
-    summary = (pd.concat(tuned_metrics)
-               .groupby(["model", "feature_set"], sort=False)
-               .agg(n_features=("n_features", "first"),
-                    mse_mean=("mse", "mean"), mse_std=("mse", "std"),
-                    r2_mean=("r2", "mean"), r2_std=("r2", "std"))
-               .reset_index())
-    results_table = pd.DataFrame({
-        "Model": summary["model"].map(MODEL_NAMES),
-        "Feature set": summary["feature_set"],
-        "Features": summary["n_features"],
-    })
-    for metric, column in [("mse", "Test MSE (eV²)"), ("r2", "Test R²")]:
-        results_table[column] = [
-            f"{mean:.3f}" if np.isclose(std, 0) else f"{mean:.3f} ± {std:.3f}"
-            for mean, std in zip(summary[f"{metric}_mean"], summary[f"{metric}_std"])
-        ]
-    results_table = results_table.sort_values("Model", key=lambda m: m.map(list(MODEL_NAMES.values()).index), kind="stable")
+    results_table = make_results_table(final_metrics)
     results_table.to_csv("./results/results_table.csv", index=False)
     print(results_table.to_string(index=False))
     print("results table saved")
 
     # Results plots
     for metric in ["r2", "mse", "run_time"]:
-        plot_metric_histogram(metric, "./results/tuned", f"./plots/{metric}.png")
+        plot_metric_histogram(metric, "./results/tuned", f"./plots/{metric}.png", titles=MODEL_NAMES)
         print(f"{metric} plot saved")
-
 
 if __name__ == "__main__":
     main()

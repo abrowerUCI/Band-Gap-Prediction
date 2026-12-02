@@ -1,1 +1,104 @@
-# 290A_Project2
+# Band Gap Prediction with Machine Learning
+
+## The Question
+
+How accurately can machine learning predict a material's band gap from features of its chemical composition and structure, and does selecting a smaller set of features help?
+
+The band gap is the energy an electron needs to jump from the valence band to the conduction band, so it determines whether a material behaves as a conductor, semiconductor, or insulator. It is difficult to predict from first principles.
+
+The data has 5141 stable materials with 263 composition and structure features (Magpie elemental statistics and stoichiometry norms). Keeping the 141 features with 9 or fewer missing values and dropping rows that still have missing values leaves 5131 materials.
+
+![Band gap distribution](plots/counts.png)
+
+The band gap distribution is heavily skewed: 77.8% of the materials have a band gap of 0 eV (metals). The data is split 70/15/15 into training, validation, and test sets, stratified by band gap (10 bins). The features and band gap are standardized using the training set.
+
+## Initial Modeling
+
+Three feature sets are compared:
+
+- **baseline**: all 141 features
+- **filtered**: drops 6 near-constant features, where a single value covers at least 95% of training rows (135 features)
+- **reduced**: drops 21 features from the filtered set whose Pearson correlation with the band gap is below 0.05 in magnitude (114 features)
+
+Each feature set is used to train three models:
+
+- **Linear regression**
+- **Shallow neural network**: one hidden layer of 128 units with dropout
+- **Deep neural network**: three hidden layers of 128, 64, and 32 units
+
+The networks are trained with Adam and MSE loss for up to 200 epochs, with early stopping on the validation loss (patience 30) and the best weights restored.
+
+![Initial model loss curve](plots/pre_loss_curves.png)
+
+The untuned deep network was slightly overfit, so it was tuned on the baseline features using the validation set. Each variant below was trained with the same 5 seeds, and the one with the lowest mean validation MSE was used for the final models:
+
+| Deep network variant | Validation MSE (eV²) | Validation R² |
+|---|---:|---:|
+| Dropout (0.1 and 0.2 after the last two hidden layers) + weight decay 1e-5 | **0.175 ± 0.006** | **0.851 ± 0.005** |
+| Weight decay 1e-5 (instead of 1e-2) | 0.175 ± 0.012 | 0.851 ± 0.010 |
+| Untuned (weight decay 1e-2) | 0.190 ± 0.012 | 0.839 ± 0.010 |
+| Narrower layers (64, 32, 16) | 0.191 ± 0.009 | 0.838 ± 0.008 |
+| Dropout | 0.192 ± 0.014 | 0.837 ± 0.012 |
+
+![Initial model loss curve](plots/tuning_loss_curves.png)
+
+
+Lowering the weight decay helpsby itself; dropout on its own and narrower layers do not. Dropout combined with the lower weight decay scores about the same as the lower weight decay alone, with half the spread between seeds, and was selected.
+
+The settings were tuned on the baseline features only and then used for all three feature sets, so they may not be the best choice for the filtered and reduced sets.
+
+## Results
+
+After running `run.py`, the final models give the following scores on the test set, which was not used for training, early stopping, or tuning. Both the untuned and the tuned deep network are included, to show the effect of tuning on unseen data.
+
+| Model | Feature set | Features | Test MSE (eV²) | Test R² |
+|---|---|---:|---:|---:|
+| Linear regression | baseline | 141 | 0.583 | 0.488 |
+| Linear regression | filtered | 135 | 0.583 | 0.488 |
+| Linear regression | reduced | 114 | 0.590 | 0.481 |
+| Shallow neural network | baseline | 141 | 0.410 ± 0.016 | 0.640 ± 0.014 |
+| Shallow neural network | filtered | 135 | 0.400 ± 0.014 | 0.648 ± 0.012 |
+| Shallow neural network | reduced | 114 | 0.410 ± 0.011 | 0.640 ± 0.010 |
+| Deep neural network (untuned) | baseline | 141 | 0.317 ± 0.038 | 0.721 ± 0.033 |
+| Deep neural network (untuned) | filtered | 135 | 0.285 ± 0.017 | 0.750 ± 0.015 |
+| Deep neural network (untuned) | reduced | 114 | 0.314 ± 0.009 | 0.724 ± 0.008 |
+| Deep neural network (tuned) | baseline | 141 | 0.234 ± 0.018 | 0.794 ± 0.016 |
+| Deep neural network (tuned) | filtered | 135 | **0.228 ± 0.012** | **0.799 ± 0.010** |
+| Deep neural network (tuned) | reduced | 114 | 0.265 ± 0.049 | 0.767 ± 0.043 |
+
+Each neural network is trained with 5 random seeds, and its scores are the mean ± standard deviation across those runs. Linear regression involves no randomness, so it has a single value.
+
+![Test R² by feature set](plots/r2.png)
+![Test R² by feature set](plots/mse.png)
+
+The tuned deep network is the best model, cutting the test MSE to about 40% of linear regression's (an RMSE of about 0.48 eV). Tuning carries over to the test set: it lowers the deep network's test MSE by 15–26% on every feature set (for example from 0.285 to 0.228 eV² on the filtered features), a larger improvement than on the validation set. Removing the near-constant features changes the scores very little, so those features carried almost no information. Removing the low-correlation features as well makes the deep network slightly worse and much less consistent between seeds. Features with little linear correlation with the band gap can still be useful to a nonlinear model.
+
+All models score lower on the test set than on the validation set, including linear regression (R² of 0.571 on validation vs. 0.488 on test). Linear regression involves no tuning, so this gap reflects the test split being harder rather than the tuning overfitting to the validation set. With this in mind, given it would be important to include cross validation to evaluate the model against different training and validation sets.
+
+## How to run it
+
+1. Create the environment:
+   ```
+   conda env create -f environment.yml
+   conda activate band-gap-prediction
+   ```
+2. Get the data. TODO: add where to get `features_1or2_stable.pkl`. Put it at `data/features_1or2_stable.pkl`. The data file is not in this repository.
+3. Run from the repository folder:
+   ```
+   python run.py
+   ```
+   This takes roughly 5–15 minutes on a laptop CPU. Figures go to `plots/` and tables to `results/`: `results_table.csv` is the summary table above, `results/initial/` has the validation scores of the untuned models, `tuning_summary.csv` and `tuning_runs.csv` have the validation scores of the tuning variants (averaged and per seed), and `results/tuned/` has the test scores of the final models, including the untuned and tuned deep networks, for every model and seed.
+
+## What's in this repository
+
+| Path | Contents |
+|---|---|
+| `run.py` | The analysis, start to finish. The one file to run. |
+| `workbook.ipynb` | The same analysis as a notebook, step by step, using the training and evaluation functions from `run.py` |
+| `src/data.py` | Loading the data, and the stratified train/validation/test split and scaling |
+| `src/model.py` | The shallow, deep, and tuned deep neural networks |
+| `src/train.py` | Training with early stopping |
+| `src/plot.py` | The figures |
+| `plots/` | Figures made by `run.py` |
+| `results/` | Results tables made by `run.py` |
+| `environment.yml` | The packages needed |

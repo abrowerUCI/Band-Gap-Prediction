@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
-MODELS = ["lin_reg", "ShallowNN", "DeepNN"]
+MODELS = ["lin_reg", "ShallowNN", "DeepNN", "DeepNN_tuned"]
 FEATURE_SETS = ["baseline", "filtered", "reduced"]
 
 
@@ -18,20 +18,23 @@ def load_metrics(results_dir=RESULTS_DIR):
     return pd.concat(frames, ignore_index=True)
 
 
-def plot_metric_histogram(metric="r2", results_dir=RESULTS_DIR, save_path=None):
+def plot_metric_histogram(metric="r2", results_dir=RESULTS_DIR, save_path=None, titles=None):
     """Create a figure with one subplot per model comparing `metric` across feature sets.
 
     Each bar is the mean of `metric` over seeds, with error bars showing the std.
     `metric` must be a column of the metrics CSVs (e.g. "mse" or "r2").
+    Only models present in the CSVs are drawn; `titles` maps model keys to subplot titles.
     """
     df = load_metrics(results_dir)
     if metric not in df.columns:
         raise ValueError(f"Unknown metric '{metric}'. Choose from: {list(df.columns)}")
+    models = [m for m in MODELS if m in set(df["model"])]
+    titles = titles or {}
 
-    fig, axes = plt.subplots(1, len(MODELS), figsize=(5 * len(MODELS), 4))
+    fig, axes = plt.subplots(1, len(models), figsize=(5 * len(models), 4), sharey=True, squeeze=False)
     colors = plt.cm.tab10.colors
 
-    for ax, model in zip(axes, MODELS):
+    for ax, model in zip(axes.ravel(), models):
         stats = (df[df["model"] == model]
                  .groupby("feature_set")[metric]
                  .agg(["mean", "std"])
@@ -44,9 +47,9 @@ def plot_metric_histogram(metric="r2", results_dir=RESULTS_DIR, save_path=None):
         bars = ax.bar(labels, stats["mean"], yerr=stats["std"].fillna(0),
                       capsize=5, color=colors[:len(FEATURE_SETS)], edgecolor="black")
         ax.bar_label(bars, fmt="%.3f", padding=3)
-        ax.set_title(model)
-        ax.set_ylabel(metric.upper())
+        ax.set_title(titles.get(model, model))
         ax.margins(y=0.15)
+    axes[0, 0].set_ylabel(metric.upper())
 
     fig.suptitle(f"{metric.upper()} by feature set (mean ± std over seeds)")
     fig.tight_layout()
