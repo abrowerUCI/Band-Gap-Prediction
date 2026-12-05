@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import torch
 from sklearn.linear_model import LinearRegression
-from sklearn.metrics import mean_squared_error, r2_score
+from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 from sklearn.feature_selection import r_regression
 
 from src.data import load_data, split_and_scale
@@ -47,14 +47,17 @@ def evaluate(model, X_eval, y_eval, y_scaler):
 
     Return:
         mse (float): MSE in eV², on the unscaled band gap
+        mae (float): MAE in eV, on the unscaled band gap
         r2 (float): R² score
     """
     model.eval()
     with torch.no_grad():
         y_pred = model(torch.from_numpy(X_eval).float())
     r2 = r2_score(y_eval, y_pred)
-    mse = mean_squared_error(y_scaler.inverse_transform(y_eval), y_scaler.inverse_transform(y_pred))
-    return mse, r2
+    y_true_ev, y_pred_ev = y_scaler.inverse_transform(y_eval), y_scaler.inverse_transform(y_pred)
+    mse = mean_squared_error(y_true_ev, y_pred_ev)
+    mae = mean_absolute_error(y_true_ev, y_pred_ev)
+    return mse, mae, r2
 
 
 def train_deep(config, seed, X_tr, y_tr, X_va, y_va):
@@ -94,14 +97,15 @@ def run_tuning(experiments, seeds, X_tr, y_tr, X_va, y_va, y_scaler):
         for seed in seeds:
             model, history, epoch, run_time = train_deep(exp, seed, X_tr, y_tr, X_va, y_va)
             histories[(exp["change"], seed)] = history
-            mse, r2 = evaluate(model, X_va, y_va, y_scaler)
-            rows.append({"change": exp["change"], "seed": seed, "mse": mse, "r2": r2,
+            mse, mae, r2 = evaluate(model, X_va, y_va, y_scaler)
+            rows.append({"change": exp["change"], "seed": seed, "mse": mse, "mae": mae, "r2": r2,
                          "epoch": epoch, "run_time": run_time})
         print(f"Tuning experiment {exp['change']} completed")
 
     runs = pd.DataFrame(rows)
     summary = (runs.groupby("change", sort=False)
                .agg(mse_mean=("mse", "mean"), mse_std=("mse", "std"),
+                    mae_mean=("mae", "mean"), mae_std=("mae", "std"),
                     r2_mean=("r2", "mean"), r2_std=("r2", "std"),
                     epoch_mean=("epoch", "mean"))
                .sort_values("mse_mean")
@@ -116,7 +120,8 @@ def make_results_table(metrics_by_feature_set):
     summary = (pd.concat([m.assign(feature_set=name) for name, m in metrics_by_feature_set.items()])
                .groupby(["model", "feature_set"], sort=False)
                .agg(n_features=("n_features", "first"),
-                    mse_mean=("mse", "mean"), mse_std=("mse", "std"),
+                    rmse_mean=("rmse", "mean"), rmse_std=("rmse", "std"),
+                    mae_mean=("mae", "mean"), mae_std=("mae", "std"),
                     r2_mean=("r2", "mean"), r2_std=("r2", "std"))
                .reset_index())
     results_table = pd.DataFrame({
@@ -124,7 +129,7 @@ def make_results_table(metrics_by_feature_set):
         "Feature set": summary["feature_set"],
         "Features": summary["n_features"],
     })
-    for metric, column in [("mse", "Test MSE (eV²)"), ("r2", "Test R²")]:
+    for metric, column in [("rmse", "Test RMSE (eV)"), ("mae", "Test MAE (eV)"), ("r2", "Test R²")]:
         results_table[column] = [
             f"{mean:.3f}" if np.isclose(std, 0) else f"{mean:.3f} ± {std:.3f}"
             for mean, std in zip(summary[f"{metric}_mean"], summary[f"{metric}_std"])
@@ -143,7 +148,7 @@ def run_models(seeds, X_tr, y_tr, X_va, y_va, X_eval, y_eval, y_scaler, deep_con
         metrics (DataFrame): one row per model and seed
         histories (dict): (model name, seed) -> train/val loss history
     """
-    metrics = pd.DataFrame(columns=["model", "n_features", "mse", "r2", "seed", "epoch", "run_time"])
+    metrics = pd.DataFrame(columns=["model", "n_features", "mse", "rmse", "mae", "r2", "seed", "epoch", "run_time"])
     histories = {}
     n_features = X_tr.shape[1]
     for seed in seeds:
@@ -153,11 +158,15 @@ def run_models(seeds, X_tr, y_tr, X_va, y_va, X_eval, y_eval, y_scaler, deep_con
         baseline.fit(X_tr, y_tr)
         end = time.perf_counter()
         y_pred = baseline.predict(X_eval)
+        y_true_ev, y_pred_ev = y_scaler.inverse_transform(y_eval), y_scaler.inverse_transform(y_pred)
+        mse = mean_squared_error(y_true_ev, y_pred_ev)
 
         metrics.loc[len(metrics)] = {
             "model": "lin_reg",
             "n_features": n_features,
-            "mse": mean_squared_error(y_scaler.inverse_transform(y_eval), y_scaler.inverse_transform(y_pred)),
+            "mse": mse,
+            "rmse": np.sqrt(mse),
+            "mae": mean_absolute_error(y_true_ev, y_pred_ev),
             "r2": r2_score(y_eval, y_pred),
             "seed": seed,
             "epoch": 0,
@@ -176,11 +185,13 @@ def run_models(seeds, X_tr, y_tr, X_va, y_va, X_eval, y_eval, y_scaler, deep_con
         end = time.perf_counter()
         histories[("ShallowNN", seed)] = history
 
-        mse, r2 = evaluate(model, X_eval, y_eval, y_scaler)
+        mse, mae, r2 = evaluate(model, X_eval, y_eval, y_scaler)
         metrics.loc[len(metrics)] = {
             "model": "ShallowNN",
             "n_features": n_features,
             "mse": mse,
+            "rmse": np.sqrt(mse),
+            "mae": mae,
             "r2": r2,
             "seed": seed,
             "epoch": epoch,
@@ -192,11 +203,13 @@ def run_models(seeds, X_tr, y_tr, X_va, y_va, X_eval, y_eval, y_scaler, deep_con
             model, history, epoch, run_time = train_deep(config, seed, X_tr, y_tr, X_va, y_va)
             histories[(name, seed)] = history
 
-            mse, r2 = evaluate(model, X_eval, y_eval, y_scaler)
+            mse, mae, r2 = evaluate(model, X_eval, y_eval, y_scaler)
             metrics.loc[len(metrics)] = {
                 "model": name,
                 "n_features": n_features,
                 "mse": mse,
+                "rmse": np.sqrt(mse),
+                "mae": mae,
                 "r2": r2,
                 "seed": seed,
                 "epoch": epoch,
@@ -326,7 +339,7 @@ def main():
     print("results table saved")
 
     # Results plots
-    for metric in ["r2", "mse", "run_time"]:
+    for metric in ["r2", "rmse", "mae", "run_time"]:
         plot_metric_histogram(metric, "./results/tuned", f"./plots/{metric}.png", titles=MODEL_NAMES)
         print(f"{metric} plot saved")
 

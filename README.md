@@ -51,27 +51,30 @@ The settings were tuned on the baseline features only and then used for all thre
 
 After running `run.py`, the final models give the following scores on the test set, which was not used for training, early stopping, or tuning. Both the untuned and the tuned deep network are included, to show the effect of tuning on unseen data.
 
-| Model | Feature set | Features | Test MSE (eV²) | Test R² |
-|---|---|---:|---:|---:|
-| Linear regression | baseline | 141 | 0.583 | 0.488 |
-| Linear regression | filtered | 135 | 0.583 | 0.488 |
-| Linear regression | reduced | 114 | 0.590 | 0.481 |
-| Shallow neural network | baseline | 141 | 0.410 ± 0.016 | 0.640 ± 0.014 |
-| Shallow neural network | filtered | 135 | 0.400 ± 0.014 | 0.648 ± 0.012 |
-| Shallow neural network | reduced | 114 | 0.410 ± 0.011 | 0.640 ± 0.010 |
-| Deep neural network (untuned) | baseline | 141 | 0.317 ± 0.038 | 0.721 ± 0.033 |
-| Deep neural network (untuned) | filtered | 135 | 0.285 ± 0.017 | 0.750 ± 0.015 |
-| Deep neural network (untuned) | reduced | 114 | 0.314 ± 0.009 | 0.724 ± 0.008 |
-| Deep neural network (tuned) | baseline | 141 | 0.234 ± 0.018 | 0.794 ± 0.016 |
-| Deep neural network (tuned) | filtered | 135 | **0.228 ± 0.012** | **0.799 ± 0.010** |
-| Deep neural network (tuned) | reduced | 114 | 0.265 ± 0.049 | 0.767 ± 0.043 |
+| Model | Feature set | Features | Test RMSE (eV) | Test MAE (eV) | Test R² |
+|---|---|---:|---:|---:|---:|
+| Linear regression | baseline | 141 | 0.763 | 0.460 | 0.488 |
+| Linear regression | filtered | 135 | 0.763 | 0.460 | 0.488 |
+| Linear regression | reduced | 114 | 0.768 | 0.461 | 0.481 |
+| Shallow neural network | baseline | 141 | 0.640 ± 0.012 | 0.292 ± 0.012 | 0.640 ± 0.014 |
+| Shallow neural network | filtered | 135 | 0.632 ± 0.011 | 0.285 ± 0.008 | 0.648 ± 0.012 |
+| Shallow neural network | reduced | 114 | 0.640 ± 0.009 | 0.283 ± 0.007 | 0.640 ± 0.010 |
+| Deep neural network (untuned) | baseline | 141 | 0.562 ± 0.033 | 0.209 ± 0.020 | 0.721 ± 0.033 |
+| Deep neural network (untuned) | filtered | 135 | 0.533 ± 0.016 | 0.199 ± 0.009 | 0.750 ± 0.015 |
+| Deep neural network (untuned) | reduced | 114 | 0.560 ± 0.008 | 0.216 ± 0.013 | 0.724 ± 0.008 |
+| Deep neural network (tuned) | baseline | 141 | 0.483 ± 0.019 | 0.185 ± 0.007 | 0.794 ± 0.016 |
+| Deep neural network (tuned) | filtered | 135 | **0.478 ± 0.012** | **0.184 ± 0.006** | **0.799 ± 0.010** |
+| Deep neural network (tuned) | reduced | 114 | 0.513 ± 0.049 | 0.204 ± 0.014 | 0.767 ± 0.043 |
 
-Each neural network is trained with 5 random seeds, and its scores are the mean ± standard deviation across those runs. Linear regression involves no randomness, so it has a single value.
+Each neural network is trained with 5 random seeds, and its scores are the mean ± standard deviation across those runs. The RMSE and MAE are computed for each run and then averaged. Linear regression involves no randomness, so it has a single value.
 
 ![Test R² by feature set](plots/r2.png)
-![Test R² by feature set](plots/mse.png)
+![Test RMSE by feature set](plots/rmse.png)
+![Test MAE by feature set](plots/mae.png)
 
-The tuned deep network is the best model, cutting the test MSE to about 40% of linear regression's (an RMSE of about 0.48 eV). Tuning carries over to the test set: it lowers the deep network's test MSE by 15–26% on every feature set (for example from 0.285 to 0.228 eV² on the filtered features), a larger improvement than on the validation set. Removing the near-constant features changes the scores very little, so those features carried almost no information. Removing the low-correlation features as well makes the deep network slightly worse and much less consistent between seeds. Features with little linear correlation with the band gap can still be useful to a nonlinear model.
+The tuned deep network is the best model, with a test RMSE of about 0.48 eV compared with 0.76 eV for linear regression (37% lower). Tuning carries over to the test set: it lowers the deep network's test RMSE by 8–14% on every feature set (for example from 0.533 to 0.478 eV on the filtered features), a larger improvement than on the validation set. The MAE is much smaller than the RMSE for every model. If the errors were spread evenly, the RMSE would be only about 1.25 times the MAE; here it is about 1.7 times for linear regression and 2.5–2.7 times for the deep networks (for the tuned network on the filtered features, 0.478 vs. 0.184 eV). So most materials are predicted closely, and a small number of large errors dominate the RMSE. Tuning reduces the RMSE (8–14%) more than the MAE (6–12%), so it mainly shrinks those large errors.
+
+Removing the near-constant features changes the scores very little, so those features carried almost no information. Removing the low-correlation features as well makes the deep network slightly worse and much less consistent between seeds. Features with little linear correlation with the band gap can still be useful to a nonlinear model.
 
 All models score lower on the test set than on the validation set, including linear regression (R² of 0.571 on validation vs. 0.488 on test). Linear regression involves no tuning, so this gap reflects the test split being harder rather than the tuning overfitting to the validation set. With this in mind, given it would be important to include cross validation to evaluate the model against different training and validation sets.
 
@@ -94,7 +97,6 @@ All models score lower on the test set than on the validation set, including lin
 | Path | Contents |
 |---|---|
 | `run.py` | The analysis, start to finish. The one file to run. |
-| `workbook.ipynb` | The same analysis as a notebook, step by step, using the training and evaluation functions from `run.py` |
 | `src/data.py` | Loading the data, and the stratified train/validation/test split and scaling |
 | `src/model.py` | The shallow, deep, and tuned deep neural networks |
 | `src/train.py` | Training with early stopping |

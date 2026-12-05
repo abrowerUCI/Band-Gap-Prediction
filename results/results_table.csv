@@ -1,13 +1,13 @@
-Model,Feature set,Features,Test MSE (eV²),Test R²
-Linear regression,baseline,141,0.583,0.488
-Linear regression,filtered,135,0.583,0.488
-Linear regression,reduced,114,0.590,0.481
-Shallow neural network,baseline,141,0.410 ± 0.016,0.640 ± 0.014
-Shallow neural network,filtered,135,0.400 ± 0.014,0.648 ± 0.012
-Shallow neural network,reduced,114,0.410 ± 0.011,0.640 ± 0.010
-Deep neural network (untuned),baseline,141,0.317 ± 0.038,0.721 ± 0.033
-Deep neural network (untuned),filtered,135,0.285 ± 0.017,0.750 ± 0.015
-Deep neural network (untuned),reduced,114,0.314 ± 0.009,0.724 ± 0.008
-Deep neural network (tuned),baseline,141,0.234 ± 0.018,0.794 ± 0.016
-Deep neural network (tuned),filtered,135,0.228 ± 0.012,0.799 ± 0.010
-Deep neural network (tuned),reduced,114,0.265 ± 0.049,0.767 ± 0.043
+Model,Feature set,Features,Test RMSE (eV),Test MAE (eV),Test R²
+Linear regression,baseline,141,0.763,0.460,0.488
+Linear regression,filtered,135,0.763,0.460,0.488
+Linear regression,reduced,114,0.768,0.461,0.481
+Shallow neural network,baseline,141,0.640 ± 0.012,0.292 ± 0.012,0.640 ± 0.014
+Shallow neural network,filtered,135,0.632 ± 0.011,0.285 ± 0.008,0.648 ± 0.012
+Shallow neural network,reduced,114,0.640 ± 0.009,0.283 ± 0.007,0.640 ± 0.010
+Deep neural network (untuned),baseline,141,0.562 ± 0.033,0.209 ± 0.020,0.721 ± 0.033
+Deep neural network (untuned),filtered,135,0.533 ± 0.016,0.199 ± 0.009,0.750 ± 0.015
+Deep neural network (untuned),reduced,114,0.560 ± 0.008,0.216 ± 0.013,0.724 ± 0.008
+Deep neural network (tuned),baseline,141,0.483 ± 0.019,0.185 ± 0.007,0.794 ± 0.016
+Deep neural network (tuned),filtered,135,0.478 ± 0.012,0.184 ± 0.006,0.799 ± 0.010
+Deep neural network (tuned),reduced,114,0.513 ± 0.049,0.204 ± 0.014,0.767 ± 0.043
