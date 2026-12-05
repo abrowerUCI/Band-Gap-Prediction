@@ -1,12 +1,16 @@
 # Band Gap Prediction with Machine Learning
 
+[Video link](https://drive.google.com/file/d/1llTDvG7tOlbIL2zM2SFMImmiV0eqT2r1/view?usp=sharing)
+
 ## The Question
 
-How accurately can machine learning predict a material's band gap from features of its chemical composition and structure, and does selecting a smaller set of features help?
+In this project, I am to find out how accurately can machine learning predict a material's band gap from features of its chemical composition and structure, and how can selecting a smaller set of features affect model accuracy?
 
-The band gap is the energy an electron needs to jump from the valence band to the conduction band, so it determines whether a material behaves as a conductor, semiconductor, or insulator. It is difficult to predict from first principles.
+The band gap is the energy an electron needs to jump from the valence band to the conduction band, so it determines whether a material behaves as a conductor, semiconductor, or insulator.
 
-The data has 5141 stable materials with 263 composition and structure features (Magpie elemental statistics and stoichiometry norms). Keeping the 141 features with 9 or fewer missing values and dropping rows that still have missing values leaves 5131 materials.
+## Data Exploration
+
+The data has 5141 stable materials with 263 composition and structure features (Magpie elemental statistics and stoichiometry norms), however, many of the features are fill of NaN values. After deleting columns with more than 9 missing values, we keep 141 features. After dropping rows that still have missing values, we are left with 5131 materials.
 
 ![Band gap distribution](plots/counts.png)
 
@@ -30,7 +34,7 @@ The networks are trained with Adam and MSE loss for up to 200 epochs, with early
 
 ![Initial model loss curve](plots/pre_loss_curves.png)
 
-The untuned deep network was slightly overfit, so it was tuned on the baseline features using the validation set. Each variant below was trained with the same 5 seeds, and the one with the lowest mean validation MSE was used for the final models:
+The untuned deep network was slightly overfit, so it was tuned on the baseline features using the validation set. We chose to tune only DeepNN because it was the strongest of the three initial models. Each variant below was trained with the same 5 seeds, and the one with the lowest mean validation MSE was used for the final models:
 
 | Deep network variant | Validation MSE (eV²) | Validation R² |
 |---|---:|---:|
@@ -42,14 +46,13 @@ The untuned deep network was slightly overfit, so it was tuned on the baseline f
 
 ![Initial model loss curve](plots/tuning_loss_curves.png)
 
-
-Lowering the weight decay helpsby itself; dropout on its own and narrower layers do not. Dropout combined with the lower weight decay scores about the same as the lower weight decay alone, with half the spread between seeds, and was selected.
-
-The settings were tuned on the baseline features only and then used for all three feature sets, so they may not be the best choice for the filtered and reduced sets.
+Lowering the weight decay helps by itself; dropout on its own and narrower layers do not. Dropout combined with the lower weight decay scores about the same as the lower weight decay alone, with half the spread between seeds, and was selected.
 
 ## Results
 
 After running `run.py`, the final models give the following scores on the test set, which was not used for training, early stopping, or tuning. Both the untuned and the tuned deep network are included, to show the effect of tuning on unseen data.
+
+Each neural network is trained with 5 random seeds, and its scores are the mean ± standard deviation across those runs. The RMSE and MAE are computed for each run and then averaged.
 
 | Model | Feature set | Features | Test RMSE (eV) | Test MAE (eV) | Test R² |
 |---|---|---:|---:|---:|---:|
@@ -66,8 +69,6 @@ After running `run.py`, the final models give the following scores on the test s
 | Deep neural network (tuned) | filtered | 135 | **0.478 ± 0.012** | **0.184 ± 0.006** | **0.799 ± 0.010** |
 | Deep neural network (tuned) | reduced | 114 | 0.513 ± 0.049 | 0.204 ± 0.014 | 0.767 ± 0.043 |
 
-Each neural network is trained with 5 random seeds, and its scores are the mean ± standard deviation across those runs. The RMSE and MAE are computed for each run and then averaged. Linear regression involves no randomness, so it has a single value.
-
 ![Test R² by feature set](plots/r2.png)
 ![Test RMSE by feature set](plots/rmse.png)
 ![Test MAE by feature set](plots/mae.png)
@@ -76,7 +77,7 @@ The tuned deep network is the best model, with a test RMSE of about 0.48 eV comp
 
 Removing the near-constant features changes the scores very little, so those features carried almost no information. Removing the low-correlation features as well makes the deep network slightly worse and much less consistent between seeds. Features with little linear correlation with the band gap can still be useful to a nonlinear model.
 
-All models score lower on the test set than on the validation set, including linear regression (R² of 0.571 on validation vs. 0.488 on test). Linear regression involves no tuning, so this gap reflects the test split being harder rather than the tuning overfitting to the validation set. With this in mind, given it would be important to include cross validation to evaluate the model against different training and validation sets.
+All models score lower on the test set than on the validation set, including linear regression (R² of 0.571 on validation vs. 0.488 on test). Linear regression involves no tuning, so this gap reflects the test split being harder rather than the tuning overfitting to the validation set. With this in mind, it would be important to include cross validation to evaluate the model against different training and validation sets during future work on this data.
 
 ## How to run it
 
@@ -85,7 +86,8 @@ All models score lower on the test set than on the validation set, including lin
    conda env create -f environment.yml
    conda activate band-gap-prediction
    ```
-2. Get the data. TODO: add where to get `features_1or2_stable.pkl`. Put it at `data/features_1or2_stable.pkl`. The data file is not in this repository.
+2. Get the data: 
+   The data come from the [Materials Project](http://gen.materialsproject.org/). In its raw format, it includes the full crystal structure. Such data is difficult to analyze because of its complex geometrical nature. A user can request an API key and download the data and use well-established tools ([matminerLinks](https://hackingmaterials.lbl.gov/matminer/)) to produce summary statistics as a fixed-length vector of numbers. We will use a subset of the data, about 5000 materials which are stable and have <=2 elements. To get the data run `fetchdata.py` and save it as `data/features_1or2_stable.pkl`. The data file is not in this repository.
 3. Run from the repository folder:
    ```
    python run.py
@@ -96,6 +98,7 @@ All models score lower on the test set than on the validation set, including lin
 
 | Path | Contents |
 |---|---|
+| `fetchdata.py` | Fetches and saves the data. |
 | `run.py` | The analysis, start to finish. The one file to run. |
 | `src/data.py` | Loading the data, and the stratified train/validation/test split and scaling |
 | `src/model.py` | The shallow, deep, and tuned deep neural networks |

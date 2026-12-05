@@ -39,7 +39,7 @@ class t_DeepNN(nn.Module):
             nn.Dropout(p=0.1),
             nn.Linear(hidden2_size, hidden3_size), # to second hidden layer
             nn.ReLU(),
-            nn.Dropout(0.2),
+            nn.Dropout(p=0.2),
             nn.Linear(hidden3_size, output_size) # to output layer
         )
     def forward(self, x):
