@@ -4,13 +4,13 @@
 
 ## The Question
 
-In this project, I am to find out how accurately can machine learning predict a material's band gap from features of its chemical composition and structure, and how can selecting a smaller set of features affect model accuracy?
+In this project, I aim to find out how accurately machine learning can predict a material's band gap from features of its chemical composition and structure, and how selecting a smaller set of features affects model accuracy.
 
 The band gap is the energy an electron needs to jump from the valence band to the conduction band, so it determines whether a material behaves as a conductor, semiconductor, or insulator.
 
 ## Data Exploration
 
-The data has 5141 stable materials with 263 composition and structure features (Magpie elemental statistics and stoichiometry norms), however, many of the features are fill of NaN values. After deleting columns with more than 9 missing values, we keep 141 features. After dropping rows that still have missing values, we are left with 5131 materials.
+The data has 5141 stable materials with 263 composition and structure features (Magpie elemental statistics and stoichiometry norms); however, many of the features are full of NaN values. After deleting columns with more than 9 missing values, we keep 141 features. After dropping rows that still have missing values, we are left with 5131 materials.
 
 ![Band gap distribution](plots/counts.png)
 
@@ -77,7 +77,7 @@ The tuned deep network is the best model, with a test RMSE of about 0.48 eV comp
 
 Removing the near-constant features changes the scores very little, so those features carried almost no information. Removing the low-correlation features as well makes the deep network slightly worse and much less consistent between seeds. Features with little linear correlation with the band gap can still be useful to a nonlinear model.
 
-All models score lower on the test set than on the validation set, including linear regression (R² of 0.571 on validation vs. 0.488 on test). Linear regression involves no tuning, so this gap reflects the test split being harder rather than the tuning overfitting to the validation set. With this in mind, it would be important to include cross validation to evaluate the model against different training and validation sets during future work on this data.
+All models score lower on the test set than on the validation set, including linear regression (R² of 0.571 on validation vs. 0.488 on test). Linear regression involves no tuning, so this gap reflects the test split being harder rather than the tuning overfitting to the validation set. With this in mind, it would be important to include cross-validation to evaluate the model against different training and validation sets during future work on this data.
 
 ## How to run it
 
@@ -87,7 +87,7 @@ All models score lower on the test set than on the validation set, including lin
    conda activate band-gap-prediction
    ```
 2. Get the data: 
-   The data come from the [Materials Project](http://gen.materialsproject.org/). In its raw format, it includes the full crystal structure. Such data is difficult to analyze because of its complex geometrical nature. A user can request an API key and download the data and use well-established tools ([matminerLinks](https://hackingmaterials.lbl.gov/matminer/)) to produce summary statistics as a fixed-length vector of numbers. We will use a subset of the data, about 5000 materials which are stable and have <=2 elements. To get the data run `fetchdata.py` and save it as `data/features_1or2_stable.pkl`. The data file is not in this repository.
+   The data come from the [Materials Project](http://gen.materialsproject.org/). In its raw format, it includes the full crystal structure. Such data is difficult to analyze because of its complex geometrical nature. A user can request an API key and download the data and use well-established tools ([matminerLinks](https://hackingmaterials.lbl.gov/matminer/)) to produce summary statistics as a fixed-length vector of numbers. We will use a subset of the data, about 5000 materials which are stable and have <=2 elements. To get the data, run `fetchdata.py` and save it as `data/features_1or2_stable.pkl`. The data file is not in this repository.
 3. Run from the repository folder:
    ```
    python run.py
