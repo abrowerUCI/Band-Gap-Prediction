@@ -2,7 +2,6 @@ import numpy as np
 import pickle
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import LassoCV, RidgeCV
 
 def load_data(path="data/features_1or2_stable.pkl", y_feature="band_gap"):
     with open(path, "rb") as f:
@@ -43,12 +42,3 @@ def split_and_scale(X, y, SEED, n_bins=10):
     y_te = y_scaler.transform(y_te)
 
     return X_tr, X_va, X_te, y_tr, y_va, y_te, y_scaler
-
-
-def regularization(X_tr, y_tr, X_va, method=None, folds=5, seed=0):
-    if method == None:
-        return None
-    elif method == "Lasso":
-        lasso = LassoCV(cv=folds, random_state=seed)
-        lasso.fit(X_tr, y_tr)
-        lasso.predict(X_va)
